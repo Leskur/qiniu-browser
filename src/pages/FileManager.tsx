@@ -56,6 +56,10 @@ type VirtualEntry =
   | { type: 'folder'; name: string; prefix: string }
   | { type: 'file'; name: string; file: QiniuFile };
 
+function entryId(entry: VirtualEntry) {
+  return entry.type === "folder" ? `d:${entry.prefix}` : `f:${entry.file.key}`;
+}
+
 export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, initialPrefix, onInitialPrefixUsed }: {
   ak: string; sk: string; bucket: string; onBack: () => void; refreshTrigger?: number;
   isActive: boolean;
@@ -170,6 +174,10 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
 
   // Detail belongs to the active file list, never to a stale file snapshot.
   const [selectedFileKey, setSelectedFileKey] = useState<string | null>(null);
+  /** Keyboard / click highlight across folders + files (`d:` / `f:`). */
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const highlightedIdRef = useRef<string | null>(null);
+  highlightedIdRef.current = highlightedId;
   const selectedFile = isActive && !loading && !error && selectedFileKey !== null
     ? items.find(file => file.key === selectedFileKey) ?? null
     : null;
@@ -177,6 +185,10 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
   useEffect(() => {
     if (selectedFileKey !== null && !selectedFile) setSelectedFileKey(null);
   }, [selectedFileKey, selectedFile]);
+
+  useEffect(() => {
+    setHighlightedId(null);
+  }, [currentPrefix, bucket]);
 
   // ── Image preview state ──
   const [previewFile, setPreviewFile] = useState<QiniuFile | null>(null);
@@ -346,20 +358,21 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
     const handler = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || previewFile) return;
       if (ctxMenu) { closeCtxMenu(); return; }
-      if (selectedFile) {
+      if (selectedFile || highlightedId) {
         e.preventDefault();
         const focusedElement = document.activeElement;
         if (focusedElement instanceof HTMLElement && focusedElement.hasAttribute('data-file-detail-trigger')) {
           focusedElement.blur();
         }
         setSelectedFileKey(null);
+        setHighlightedId(null);
         return;
       }
       if (searchInput || committedSearch) { clearSearch(); return; }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [ctxMenu, selectedFile, searchInput, committedSearch, previewFile, clearSearch]);
+  }, [ctxMenu, selectedFile, highlightedId, searchInput, committedSearch, previewFile, clearSearch]);
 
   // ─── Derived entries for current level ───────────────────────────────────
   // folders come directly from API commonPrefixes, files from items
@@ -486,12 +499,117 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
     closeBookmarkDialog();
   };
 
+  const LIST_HEADER_HEIGHT = 40; // sticky TableHeader (h-10)
+
   const rowVirtualizer = useVirtualizer({
     count: sortedEntries.length,
     getScrollElement: () => scrollContainerRef.current,
     estimateSize: () => 44, // row height in px
     overscan: 10,
+    scrollPaddingStart: LIST_HEADER_HEIGHT,
+    scrollPaddingEnd: 8,
   });
+
+  // ── ArrowUp / ArrowDown moves highlight like a desktop file list ──
+  useEffect(() => {
+    if (!isActive) return;
+
+    const isTypingTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      if (target.closest("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='alertdialog'], [data-slot='popover-content']")) {
+        return true;
+      }
+      const tag = target.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    };
+
+    const ensureRowFullyVisible = (idx: number) => {
+      const container = scrollContainerRef.current;
+      const row = container?.querySelector(`[data-list-index="${idx}"]`) as HTMLElement | null;
+      if (!container || !row) return;
+      const cRect = container.getBoundingClientRect();
+      const rRect = row.getBoundingClientRect();
+      if (rRect.bottom > cRect.bottom) {
+        container.scrollTop += rRect.bottom - cRect.bottom;
+      } else if (rRect.top < cRect.top + LIST_HEADER_HEIGHT) {
+        container.scrollTop -= cRect.top + LIST_HEADER_HEIGHT - rRect.top;
+      }
+    };
+
+    const moveHighlight = (delta: number) => {
+      if (sortedEntries.length === 0) return;
+      let idx = sortedEntries.findIndex((entry) => entryId(entry) === highlightedIdRef.current);
+      if (idx < 0) {
+        idx = delta > 0 ? 0 : sortedEntries.length - 1;
+      } else {
+        idx = Math.max(0, Math.min(sortedEntries.length - 1, idx + delta));
+      }
+      const entry = sortedEntries[idx];
+      const id = entryId(entry);
+      setHighlightedId(id);
+      if (entry.type === "file") setSelectedFileKey(entry.file.key);
+      else setSelectedFileKey(null);
+      rowVirtualizer.scrollToIndex(idx, { align: delta > 0 ? "end" : "start" });
+      // Virtualizer + sticky header can leave rows clipped; correct after paint.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const container = scrollContainerRef.current;
+          if (!container) return;
+          if (idx >= sortedEntries.length - 1) {
+            container.scrollTop = container.scrollHeight;
+            return;
+          }
+          if (idx <= 0) {
+            container.scrollTop = 0;
+            return;
+          }
+          ensureRowFullyVisible(idx);
+        });
+      });
+    };
+
+    const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || previewFile || renamingKey) return;
+      if (showCreateFolder || showBookmarkDialog || fileToDelete || dirToDelete || batchDeletePending) return;
+      if (isTypingTarget(e.target)) return;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        moveHighlight(1);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        moveHighlight(-1);
+        return;
+      }
+      if (e.key === "Enter") {
+        const id = highlightedIdRef.current;
+        if (!id) return;
+        const entry = sortedEntries.find((item) => entryId(item) === id);
+        if (!entry) return;
+        e.preventDefault();
+        if (entry.type === "folder") navigate(entry.prefix);
+        else openPreview(entry.file);
+      }
+    };
+
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [
+    isActive,
+    previewFile,
+    renamingKey,
+    showCreateFolder,
+    showBookmarkDialog,
+    fileToDelete,
+    dirToDelete,
+    batchDeletePending,
+    sortedEntries,
+    rowVirtualizer,
+    navigate,
+    openPreview,
+  ]);
 
   const toggleSelectAll = () => {    if (allSelected) {
       setSelectedKeys(new Set());
@@ -693,7 +811,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
             className={`flex shrink-0 cursor-default items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1.5 text-sm transition-colors ${breadcrumbs.length === 0 ? "font-semibold text-zinc-900 dark:text-foreground" : "font-medium text-zinc-500 hover:text-zinc-800 dark:text-muted-foreground dark:hover:text-zinc-200"}`}
           >
             <Database className="size-3.5 shrink-0 text-emerald-500" />
-            <span className="select-text">{bucket}</span>
+            <span>{bucket}</span>
           </Button>
           {breadcrumbs.length > 0 && (() => {
             const SHOW_TAIL = 4;
@@ -952,19 +1070,27 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                 };
 
                 if (entry.type === "folder") {
+                  const isHighlighted = highlightedId === `d:${entry.prefix}`;
                   return (
                     <div
                       key={`d:${entry.prefix}`}
+                      data-list-index={virtualRow.index}
                       style={rowStyle}
-                      className={`group flex cursor-default items-center border-b border-border/40 text-sm transition-colors hover:bg-zinc-50 dark:border-border/80 dark:hover:bg-muted/60 ${dirToDelete === entry.prefix && isDeleting ? "pointer-events-none opacity-40" : ""}`}
-                      onClick={() => navigateToFolder(entry.prefix)}
+                      className={`group flex cursor-default items-center border-b border-border/40 text-sm transition-colors dark:border-border/80 ${
+                        isHighlighted ? "bg-accent/70 hover:bg-accent" : "hover:bg-zinc-50 dark:hover:bg-muted/60"
+                      } ${dirToDelete === entry.prefix && isDeleting ? "pointer-events-none opacity-40" : ""}`}
+                      onClick={() => {
+                        setHighlightedId(`d:${entry.prefix}`);
+                        setSelectedFileKey(null);
+                        navigateToFolder(entry.prefix);
+                      }}
                     >
                       <div className="w-10 shrink-0 pl-4" />
                       <div className="flex min-w-0 flex-1 items-center gap-3 pl-1 pr-3">
                         <Folder className="size-4 shrink-0 text-amber-400" />
                         <button type="button" disabled={dirToDelete === entry.prefix && isDeleting}
                           onClick={e => { e.stopPropagation(); navigateToFolder(entry.prefix); }}
-                          className="w-full min-w-0 cursor-default truncate text-left font-medium text-zinc-800 transition-colors select-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring dark:text-foreground">
+                          className="w-full min-w-0 cursor-default truncate text-left font-medium text-zinc-800 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring dark:text-foreground">
                           <HighlightText text={entry.name} query={committedSearch} />
                         </button>
                       </div>
@@ -988,15 +1114,21 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                 const { file } = entry;
                 const isChecked = selectedKeys.has(file.key);
                 const isRenaming = renamingKey === file.key;
+                const isHighlighted = highlightedId === `f:${file.key}` || selectedFile?.key === file.key;
                 return (
                   <div
                     key={`f:${file.key}`}
+                    data-list-index={virtualRow.index}
                     style={rowStyle}
-                    onClick={() => !someSelected && !isRenaming && setSelectedFileKey(file.key)}
+                    onClick={() => {
+                      if (someSelected || isRenaming) return;
+                      setSelectedFileKey(file.key);
+                      setHighlightedId(`f:${file.key}`);
+                    }}
                     onDoubleClick={() => !isRenaming && openPreview(file)}
                     onContextMenu={(e) => openCtxMenu(e, file)}
                     className={`group flex cursor-default items-center border-b border-border/40 text-sm transition-colors dark:border-border/80
-                      ${isChecked || selectedFile?.key === file.key ? "bg-accent/70 hover:bg-accent" : "hover:bg-zinc-50 dark:hover:bg-muted/60"}
+                      ${isChecked || isHighlighted ? "bg-accent/70 hover:bg-accent" : "hover:bg-zinc-50 dark:hover:bg-muted/60"}
                       ${fileToDelete === file.key && isDeleting ? "pointer-events-none opacity-40" : ""}`}
                   >
                     <div className="w-10 shrink-0 pl-4" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
@@ -1017,8 +1149,12 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                         <div className="flex min-w-0 flex-1 items-center gap-1.5">
                           <Tooltip content={file.key}>
                             <button type="button" data-file-detail-trigger disabled={someSelected || (fileToDelete === file.key && isDeleting)}
-                              onClick={e => { e.stopPropagation(); setSelectedFileKey(file.key); }}
-                              className="min-w-0 cursor-default truncate text-left text-zinc-800 transition-colors select-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring dark:text-foreground">
+                              onClick={e => {
+                                e.stopPropagation();
+                                setSelectedFileKey(file.key);
+                                setHighlightedId(`f:${file.key}`);
+                              }}
+                              className="min-w-0 cursor-default truncate text-left text-zinc-800 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring dark:text-foreground">
                               <HighlightText text={entry.name} query={committedSearch} />
                             </button>
                           </Tooltip>
@@ -1098,7 +1234,11 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
             aria-label="文件操作"
           >
             <Button variant="ghost"
-              onClick={() => { setSelectedFileKey(ctxMenu.file.key); closeCtxMenu(); }}
+              onClick={() => {
+                setSelectedFileKey(ctxMenu.file.key);
+                setHighlightedId(`f:${ctxMenu.file.key}`);
+                closeCtxMenu();
+              }}
               className="h-auto p-0 justify-start w-full flex items-center gap-2.5 px-3 py-2 text-sm text-zinc-700 dark:text-foreground hover:bg-zinc-100 dark:hover:bg-accent transition-colors"
             >
               <File className="w-4 h-4 text-zinc-400" />文件详情

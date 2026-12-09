@@ -294,7 +294,7 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
                         <Tooltip content={domain.name}>
                         <button type="button" data-domain-detail-trigger disabled={busy}
                           onClick={e => { e.stopPropagation(); onSelectDomain(domain.name); }}
-                          className="min-w-0 truncate text-left font-medium text-foreground select-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                          className="min-w-0 truncate text-left font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                           {domain.name}
                         </button>
                         </Tooltip>
