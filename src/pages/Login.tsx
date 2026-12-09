@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from "@/lib/toast";
 import { Plus, Trash2, Loader2, Eye, EyeOff, ArrowLeft, ArrowRight, Import } from "lucide-react";
 import { validateCredentials } from "@/lib/qiniu";
+import { LAST_LOGIN_AK_KEY } from "@/store";
 
 interface HistoryItem {
   accessKey: string;
@@ -39,43 +40,10 @@ export function Login({ onLogin }: { onLogin: (ak: string, sk: string, descripti
   const [savingImport, setSavingImport] = useState(false);
   const importInFlight = useRef(false);
 
-  // Load histories on mount and try auto-login
+  // Load histories on mount
   useEffect(() => {
     loadHistories();
-    tryAutoLogin();
   }, []);
-
-  const tryAutoLogin = async () => {
-    try {
-      // 从 localStorage 获取上次登录的账号
-      const lastLoginKey = localStorage.getItem('qiniu_last_login_ak');
-      if (!lastLoginKey) return;
-
-      // 等待历史记录加载完成
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
-      const data = await invoke<string>("get_histories");
-      const parsed = JSON.parse(data);
-      const items: HistoryItem[] = (parsed.historyItems || []).filter(
-        (item: any) => item.accessKey && item.accessSecret
-      );
-      
-      const lastAccount = items.find(item => item.accessKey === lastLoginKey);
-      if (lastAccount) {
-        setLoggingInKey(lastAccount.accessKey);
-        try {
-          await doLogin(lastAccount.accessKey, lastAccount.accessSecret, lastAccount.description);
-        } catch (err: any) {
-          // 自动登录失败，显示登录界面
-          toast.error("自动登录失败", { description: err.message });
-          setLoggingInKey(null);
-        }
-      }
-    } catch (err) {
-      // 忽略自动登录错误
-      console.error('Auto login failed:', err);
-    }
-  };
 
   const loadHistories = async () => {
     setLoadingHistory(true);
@@ -100,8 +68,8 @@ export function Login({ onLogin }: { onLogin: (ak: string, sk: string, descripti
       if (!valid) {
         throw new Error("AK/SK 无效，请检查后重试");
       }
-      if (!remember || await remember()) localStorage.setItem('qiniu_last_login_ak', loginAk);
-      else localStorage.removeItem('qiniu_last_login_ak');
+      if (!remember || await remember()) localStorage.setItem(LAST_LOGIN_AK_KEY, loginAk);
+      else localStorage.removeItem(LAST_LOGIN_AK_KEY);
       onLogin(loginAk, loginSk, loginDescription);
     } catch (err: any) {
       throw new Error(err.message || "AK/SK 无效，请检查后重试");

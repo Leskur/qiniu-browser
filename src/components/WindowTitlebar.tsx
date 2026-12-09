@@ -10,8 +10,9 @@ const IS_WINDOWS = isTauri() && navigator.userAgent.includes('Windows');
 const IS_MACOS = isTauri() && navigator.userAgent.includes('Macintosh');
 export const HAS_CUSTOM_TITLEBAR = IS_WINDOWS || IS_MACOS;
 
-export function WindowTitlebar({ showSidebarToggle, sidebarCollapsed, onToggleSidebar }: {
+export function WindowTitlebar({ showSidebarToggle, sidebarSurface = showSidebarToggle, sidebarCollapsed, onToggleSidebar }: {
   showSidebarToggle: boolean;
+  sidebarSurface?: boolean;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
 }) {
@@ -41,7 +42,7 @@ export function WindowTitlebar({ showSidebarToggle, sidebarCollapsed, onToggleSi
   const controls = 'flex h-full w-11 shrink-0 items-center justify-center outline-none transition-colors hover:bg-sidebar-accent focus-visible:bg-sidebar-accent';
   return (
     <header data-slot="window-titlebar" data-platform={IS_MACOS ? 'macos' : 'windows'}
-      className={`flex h-(--window-titlebar-height) shrink-0 select-none items-center ${showSidebarToggle
+      className={`flex h-(--window-titlebar-height) shrink-0 select-none items-center ${sidebarSurface
         ? 'bg-sidebar text-sidebar-foreground'
         : 'bg-zinc-50 text-foreground dark:bg-background'}`}>
       {IS_MACOS && <div data-tauri-drag-region aria-hidden="true" className="h-full w-20 shrink-0" />}

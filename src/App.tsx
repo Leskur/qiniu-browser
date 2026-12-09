@@ -19,7 +19,7 @@ import { TransferPanel } from "./components/TransferPanel";
 import { BookmarkPage } from "./pages/BookmarkPage";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { HAS_CUSTOM_TITLEBAR, WindowTitlebar } from "./components/WindowTitlebar";
-import { useAppStore } from "./store";
+import { LAST_LOGIN_AK_KEY, useAppStore } from "./store";
 import { useTransferStore } from "./store/transfer";
 import {
   Database, Zap, LogOut, Settings, Bookmark,
@@ -30,6 +30,7 @@ import "./App.css";
 
 type Section = "storage" | "bookmarks" | "cdn" | "settings";
 type CdnSubSection = "refresh" | "domains";
+type AuthStatus = "restoring" | "authenticated" | "unauthenticated";
 
 const SETTINGS_SHORTCUT = navigator.userAgent.includes("Mac") ? "⌘," : "Ctrl+,";
 const SIDEBAR_COLLAPSED_KEY = "qiniu_sidebar_collapsed";
@@ -37,7 +38,10 @@ const SIDEBAR_COLLAPSED_WIDTH = 56;
 const SIDEBAR_EXPANDED_WIDTH = 230;
 
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(() =>
+    isTauri() && localStorage.getItem(LAST_LOGIN_AK_KEY) ? "restoring" : "unauthenticated"
+  );
+  const isAuthenticated = authStatus === "authenticated";
   const [credentials, setCredentials] = useState({ ak: "", sk: "", description: "" });
 
   const [selectedBucket, setSelectedBucket] = useState<string | null>(null);
@@ -73,8 +77,47 @@ function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.removeItem('qiniu_session');
-  }, []);
+    if (authStatus !== "restoring") return;
+    const lastLoginKey = localStorage.getItem(LAST_LOGIN_AK_KEY);
+    if (!lastLoginKey || !isTauri()) {
+      setAuthStatus("unauthenticated");
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await invoke<string>("get_histories");
+        if (cancelled) return;
+        const parsed = JSON.parse(data);
+        const items: Array<{ accessKey?: string; accessSecret?: string; description?: string }> =
+          Array.isArray(parsed?.historyItems) ? parsed.historyItems : [];
+        const lastAccount = items.find(
+          (item) => item.accessKey === lastLoginKey && item.accessKey && item.accessSecret
+        );
+        if (lastAccount?.accessKey && lastAccount.accessSecret) {
+          useAppStore.getState().setBucketAccount(lastAccount.accessKey);
+          setCredentials({
+            ak: lastAccount.accessKey,
+            sk: lastAccount.accessSecret,
+            description: lastAccount.description || "",
+          });
+          setAuthStatus("authenticated");
+          return;
+        }
+      } catch (error) {
+        console.error("恢复登录状态失败:", error);
+      }
+      if (!cancelled) {
+        localStorage.removeItem(LAST_LOGIN_AK_KEY);
+        setAuthStatus("unauthenticated");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authStatus]);
 
   // ── App version ──
   useEffect(() => {
@@ -84,7 +127,7 @@ function App() {
   const handleLogin = (ak: string, sk: string, description?: string) => {
     useAppStore.getState().setBucketAccount(ak);
     setCredentials({ ak, sk, description: description || "" });
-    setIsAuthenticated(true);
+    setAuthStatus("authenticated");
   };
 
   const handleRenameAccount = async (event: React.FormEvent) => {
@@ -180,7 +223,7 @@ function App() {
   }, [activeSection, selectedBucket, isAuthenticated, credentials.ak, credentials.sk]);
 
   const handleLogout = () => {
-    setIsAuthenticated(false);
+    setAuthStatus("unauthenticated");
     setCredentials({ ak: "", sk: "", description: "" });
     setSelectedBucket(null);
     setActiveSection("storage");
@@ -189,9 +232,7 @@ function App() {
     const transfers = useTransferStore.getState();
     transfers.clearAll();
     transfers.setPanelOpen(false);
-    localStorage.removeItem('qiniu_session'); // 清除会话
-    localStorage.removeItem('qiniu_last_login_ak'); // 清除自动登录记录
-    localStorage.removeItem('qiniu_auto_login'); // 清除自动登录标记
+    localStorage.removeItem(LAST_LOGIN_AK_KEY); // 清除自动登录记录
   };
 
   useEffect(() => {
@@ -229,8 +270,15 @@ function App() {
       onContextMenu={(e) => e.preventDefault()}
     >
       <Toaster />
-      <WindowTitlebar showSidebarToggle={isAuthenticated} sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebarCollapsed} />
-      {!isAuthenticated ? (
+      <WindowTitlebar
+        showSidebarToggle={isAuthenticated}
+        sidebarSurface={authStatus !== "unauthenticated"}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={toggleSidebarCollapsed}
+      />
+      {authStatus === "restoring" ? (
+        <div className="min-h-0 flex-1 bg-sidebar" aria-busy="true" />
+      ) : authStatus === "unauthenticated" ? (
         <div className="min-h-0 flex-1 overflow-auto"><Login onLogin={handleLogin} /></div>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden bg-sidebar">

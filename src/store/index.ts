@@ -6,6 +6,8 @@ import { QiniuBucket, fetchBuckets } from '../lib/qiniu'
 
 export type Theme = 'light' | 'dark' | 'system';
 
+export const LAST_LOGIN_AK_KEY = 'qiniu_last_login_ak';
+
 export interface Bookmark {
   id: string;
   bucket: string;
