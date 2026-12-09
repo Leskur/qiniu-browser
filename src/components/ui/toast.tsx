@@ -214,7 +214,7 @@ function ToastList() {
           <ToastDescription />
         </div>
         <ToastAction />
-        {toastItem.type !== "loading" && (notificationText(toastItem.title) || notificationText(toastItem.description)) && (
+        {toastItem.type === "error" && notificationText(toastItem.description) && (
           <CopyToastButton text={[notificationText(toastItem.title), notificationText(toastItem.description)].filter(Boolean).join("\n")} />
         )}
         <ToastClose />
