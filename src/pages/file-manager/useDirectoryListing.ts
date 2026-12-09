@@ -11,6 +11,8 @@ function normalizeListResult(res: { items?: QiniuFile[]; commonPrefixes?: string
   return { items, folders, nextMarker, hasMore: !!nextMarker };
 }
 
+const DIRECTORY_CACHE_TTL_MS = 5 * 60 * 1000;
+
 interface DirectoryListingOptions {
   ak: string;
   sk: string;
@@ -39,15 +41,7 @@ export function useDirectoryListing({ ak, sk, bucket, currentPrefix, onSelection
     timestamp: number;
   }>>(new Map());
 
-  // 清理只影响缓存，当前展示的数据和登录、书签等偏好保持不变。
-  useEffect(() => useAppStore.subscribe((state, previous) => {
-    if (state.cacheVersion !== previous.cacheVersion) dirCache.current.clear();
-  }), []);
-
-
-  // Get cache expire time from settings
-  const { cacheExpireMinutes, itemsPerPage } = useAppStore();
-  const CACHE_TTL = cacheExpireMinutes * 60 * 1000;
+  const itemsPerPage = useAppStore(state => state.itemsPerPage);
 
   // 账号、空间或每页数量变化后，旧列表不能继续用于当前请求。
   useEffect(() => {
@@ -75,7 +69,7 @@ export function useDirectoryListing({ ak, sk, bucket, currentPrefix, onSelection
     // Check cache first with expiration
     if (!forceRefresh && dirCache.current.has(prefix)) {
       const cached = dirCache.current.get(prefix)!;
-      const isExpired = Date.now() - cached.timestamp > CACHE_TTL;
+      const isExpired = Date.now() - cached.timestamp > DIRECTORY_CACHE_TTL_MS;
 
       if (!isExpired) {
         // Use cached data
@@ -125,7 +119,7 @@ export function useDirectoryListing({ ak, sk, bucket, currentPrefix, onSelection
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [ak, sk, bucket, CACHE_TTL, itemsPerPage, onSelectionReset]);
+  }, [ak, sk, bucket, itemsPerPage, onSelectionReset]);
 
   const clearSearch = useCallback(() => {
     setSearchInput("");

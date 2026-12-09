@@ -1,12 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { toast } from "@/lib/toast";
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useAppStore, Theme } from "../store";
-import { Palette, LayoutList, Timer, Trash2, Info, MessageSquare, ChevronRight, ExternalLink } from "lucide-react";
+import { Palette, LayoutList, Info, MessageSquare, ExternalLink } from "lucide-react";
 import { Button } from "./ui/button";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "./ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "./ui/dialog";
 import { cn } from "@/lib/utils";
 
 const THEME_ITEMS: { value: Theme; label: string }[] = [
@@ -20,13 +19,6 @@ const PAGE_SIZE_ITEMS = [
   { value: "50", label: "50 项" },
   { value: "100", label: "100 项" },
   { value: "200", label: "200 项" },
-];
-
-const CACHE_EXPIRE_ITEMS = [
-  { value: "1", label: "1 分钟" },
-  { value: "5", label: "5 分钟" },
-  { value: "15", label: "15 分钟" },
-  { value: "30", label: "30 分钟" },
 ];
 
 const rowClass =
@@ -119,17 +111,7 @@ export function SettingsPanel({ appVersion }: { appVersion: string }) {
   const {
     theme, setTheme,
     itemsPerPage, setItemsPerPage,
-    cacheExpireMinutes, setCacheExpireMinutes,
-    clearCaches,
   } = useAppStore();
-
-  const [clearOpen, setClearOpen] = useState(false);
-
-  const handleClearCache = () => {
-    clearCaches();
-    toast.success("缓存已清除");
-    setClearOpen(false);
-  };
 
   return (
     <div className="h-full flex flex-col">
@@ -163,27 +145,6 @@ export function SettingsPanel({ appVersion }: { appVersion: string }) {
             />
           </SettingsSection>
 
-          <SettingsSection title="缓存">
-            <SettingsSelectRow
-              icon={Timer}
-              label="文件列表缓存时间"
-              aria-label="文件列表缓存时间"
-              items={CACHE_EXPIRE_ITEMS}
-              value={String(cacheExpireMinutes)}
-              onValueChange={value => {
-                const minutes = Number(value);
-                if ([1, 5, 15, 30].includes(minutes)) setCacheExpireMinutes(minutes);
-              }}
-            />
-            <SettingsActionRow
-              icon={Trash2}
-              trailingIcon={ChevronRight}
-              label="清除缓存"
-              value="文件列表与域名"
-              onClick={() => setClearOpen(true)}
-            />
-          </SettingsSection>
-
           <SettingsSection title="其他">
             <SettingsActionRow
               icon={MessageSquare}
@@ -210,21 +171,6 @@ export function SettingsPanel({ appVersion }: { appVersion: string }) {
           </SettingsSection>
         </div>
       </div>
-
-      <Dialog open={clearOpen} onOpenChange={setClearOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>清除缓存</DialogTitle>
-            <DialogDescription>
-              将清除文件列表和域名缓存，下次访问时重新获取。账号、登录状态、书签及偏好设置会保留。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setClearOpen(false)}>取消</Button>
-            <Button variant="destructive" onClick={handleClearCache}>确认清除</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

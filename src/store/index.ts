@@ -36,12 +36,6 @@ interface AppState {
   itemsPerPage: 20 | 50 | 100 | 200;
   setItemsPerPage: (count: 20 | 50 | 100 | 200) => void;
   
-  // 缓存设置
-  cacheExpireMinutes: number;
-  setCacheExpireMinutes: (minutes: number) => void;
-  cacheVersion: number;
-  clearCaches: () => void;
-  
   // 域名缓存
   bucketDomains: Map<string, { domains: string[]; timestamp: number }>;
   setBucketDomains: (bucket: string, domains: string[]) => void;
@@ -154,15 +148,6 @@ export const useAppStore = create<AppState>()(
       itemsPerPage: 50,
       setItemsPerPage: (count) => set({ itemsPerPage: count }),
       
-      // 缓存设置
-      cacheExpireMinutes: 5,
-      setCacheExpireMinutes: (minutes) => set({ cacheExpireMinutes: minutes }),
-      cacheVersion: 0,
-      clearCaches: () => set(state => ({
-        bucketDomains: new Map(),
-        cacheVersion: state.cacheVersion + 1,
-      })),
-      
       // 域名缓存（1小时过期）
       bucketDomains: new Map(),
       setBucketDomains: (bucket, domains) => {
@@ -230,7 +215,6 @@ export const useAppStore = create<AppState>()(
       partialize: (state) => ({
         theme: state.theme,
         itemsPerPage: state.itemsPerPage,
-        cacheExpireMinutes: state.cacheExpireMinutes,
         notifyOnComplete: state.notifyOnComplete,
         bookmarks: state.bookmarks,
       }),
