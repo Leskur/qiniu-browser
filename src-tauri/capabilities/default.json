@@ -18,6 +18,7 @@
     "updater:default",
     "updater:allow-check",
     "process:default",
+    "clipboard-manager:allow-read-text",
     {
       "identifier": "http:default",
       "allow": [

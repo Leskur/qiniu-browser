@@ -410,11 +410,10 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
     return () => el.removeEventListener('scroll', handler);
   }, [hasMore, loadingMore, loadMore]);
 
-  // ── F5 刷新触发 ──
+  // ── F5 / Ctrl+R / Cmd+R 刷新触发 ──
   useEffect(() => {
     if (refreshTrigger !== undefined && refreshTrigger > 0) {
       refreshCurrentView(true);
-      toast.success('已刷新文件列表');
     }
   }, [refreshTrigger]);
 
@@ -694,7 +693,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
             className={`flex shrink-0 cursor-default items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1.5 text-sm transition-colors ${breadcrumbs.length === 0 ? "font-semibold text-zinc-900 dark:text-foreground" : "font-medium text-zinc-500 hover:text-zinc-800 dark:text-muted-foreground dark:hover:text-zinc-200"}`}
           >
             <Database className="size-3.5 shrink-0 text-emerald-500" />
-            <span>{bucket}</span>
+            <span className="select-text">{bucket}</span>
           </Button>
           {breadcrumbs.length > 0 && (() => {
             const SHOW_TAIL = 4;
@@ -965,7 +964,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                         <Folder className="size-4 shrink-0 text-amber-400" />
                         <button type="button" disabled={dirToDelete === entry.prefix && isDeleting}
                           onClick={e => { e.stopPropagation(); navigateToFolder(entry.prefix); }}
-                          className="w-full min-w-0 cursor-default truncate text-left font-medium text-zinc-800 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring dark:text-foreground">
+                          className="w-full min-w-0 cursor-default truncate text-left font-medium text-zinc-800 transition-colors select-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring dark:text-foreground">
                           <HighlightText text={entry.name} query={committedSearch} />
                         </button>
                       </div>
@@ -1019,7 +1018,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                           <Tooltip content={file.key}>
                             <button type="button" data-file-detail-trigger disabled={someSelected || (fileToDelete === file.key && isDeleting)}
                               onClick={e => { e.stopPropagation(); setSelectedFileKey(file.key); }}
-                              className="min-w-0 cursor-default truncate text-left text-zinc-800 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring dark:text-foreground">
+                              className="min-w-0 cursor-default truncate text-left text-zinc-800 transition-colors select-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring dark:text-foreground">
                               <HighlightText text={entry.name} query={committedSearch} />
                             </button>
                           </Tooltip>
@@ -1146,7 +1145,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
             <div className="flex items-center gap-3 px-5 py-4 border-b border-border/40 dark:border-border shrink-0">
               <div className="shrink-0">{getFileIcon(selectedFile.mimeType)}</div>
               <Tooltip content={selectedFile.key}>
-                <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
+                <h2 className="min-w-0 flex-1 truncate text-sm font-semibold select-text">
                   {selectedFile.key.split('/').pop() || selectedFile.key}
                 </h2>
               </Tooltip>
@@ -1257,7 +1256,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
           <Button variant="ghost"
             onClick={closePreview}
             aria-label="关闭图片预览"
-            className="absolute top-4 right-4 z-10 size-9 rounded-lg bg-white/10 text-white transition-colors hover:bg-white/20 active:not-aria-[haspopup]:translate-y-0"
+            className="absolute top-4 right-4 z-10 size-9 rounded-lg bg-white/10 text-white transition-colors hover:bg-white/20"
           >
             <X className="w-5 h-5" />
           </Button>
@@ -1275,7 +1274,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
               onClick={previewPrev}
               aria-label="上一张"
               aria-disabled={imageFiles.findIndex(f => f.key === previewFile.key) <= 0}
-              className="absolute inset-y-0 left-4 z-10 my-auto size-10 rounded-lg bg-white/10 text-white transition-colors hover:bg-white/20 aria-disabled:opacity-35 active:not-aria-[haspopup]:translate-y-0"
+              className="absolute inset-y-0 left-4 z-10 my-auto size-10 rounded-lg bg-white/10 text-white transition-colors hover:bg-white/20 aria-disabled:opacity-35"
             >
               <ChevronLeft className="w-6 h-6" />
             </Button>
@@ -1287,7 +1286,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
               onClick={previewNext}
               aria-label="下一张"
               aria-disabled={imageFiles.findIndex(f => f.key === previewFile.key) >= imageFiles.length - 1}
-              className="absolute inset-y-0 right-4 z-10 my-auto size-10 rounded-lg bg-white/10 text-white transition-colors hover:bg-white/20 aria-disabled:opacity-35 active:not-aria-[haspopup]:translate-y-0"
+              className="absolute inset-y-0 right-4 z-10 my-auto size-10 rounded-lg bg-white/10 text-white transition-colors hover:bg-white/20 aria-disabled:opacity-35"
             >
               <ChevronRight className="w-6 h-6" />
             </Button>
@@ -1318,7 +1317,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
         <DialogContent showCloseButton={!isCreatingFolder}>
           <DialogHeader>
             <DialogTitle>新建文件夹</DialogTitle>
-            {currentPrefix && <DialogDescription className="break-all">位置：{currentPrefix}</DialogDescription>}
+            {currentPrefix && <DialogDescription className="break-all select-text">位置：{currentPrefix}</DialogDescription>}
           </DialogHeader>
           <form className="grid gap-4" onSubmit={(event) => {
             event.preventDefault();
@@ -1343,10 +1342,10 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
       <Dialog open={Boolean(fileToDelete || dirToDelete || batchDeletePending)} onOpenChange={(open) => {
         if (!open) cancelDelete();
       }}>
-        <DialogContent showCloseButton={!isDeleting}>
+        <DialogContent showCloseButton={false}>
           <DialogHeader>
             <DialogTitle>确认删除？</DialogTitle>
-            <DialogDescription className="break-all">
+            <DialogDescription className="break-all select-text">
               <strong className="block text-destructive">
                 {batchDeletePending ? `将删除已选的 ${selectedKeys.size} 个文件` : fileToDelete || dirToDelete}
               </strong>
@@ -1376,7 +1375,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{isEditingBookmark ? "修改书签" : "添加书签"}</DialogTitle>
-            <DialogDescription className="break-all font-mono">
+            <DialogDescription className="break-all font-mono select-text">
               {bucket}{currentPrefix ? "/" + currentPrefix.replace(/\/$/, "") : ""}
             </DialogDescription>
           </DialogHeader>

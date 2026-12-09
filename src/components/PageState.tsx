@@ -22,7 +22,11 @@ export function PageState({ title, description, icon: Icon, loading = false, err
       )} />}
       <div className="max-w-sm space-y-1">
         <p className={cn("text-sm font-medium text-foreground", error && "text-destructive")}>{title}</p>
-        {description && <div className="break-words text-xs leading-relaxed text-muted-foreground">{description}</div>}
+        {description && (
+          <div className={cn("break-words text-xs leading-relaxed text-muted-foreground", error && "select-text")}>
+            {description}
+          </div>
+        )}
       </div>
       {children && <div className="flex flex-wrap items-center justify-center gap-2">{children}</div>}
     </div>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { toast } from "@/lib/toast";
 import { Toaster } from "./components/ui/toast";
+import { EditContextMenu } from "./components/EditContextMenu";
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { getVersion } from '@tauri-apps/api/app';
@@ -65,16 +66,6 @@ function App() {
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const updateInstallInFlight = useRef(false);
   const updateCheckInFlight = useRef(false);
-
-  useEffect(() => {
-    const preventTabNavigation = (event: KeyboardEvent) => {
-      if (event.key !== "Tab") return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    window.addEventListener("keydown", preventTabNavigation, true);
-    return () => window.removeEventListener("keydown", preventTabNavigation, true);
-  }, []);
 
   useEffect(() => {
     if (authStatus !== "restoring") return;
@@ -196,25 +187,27 @@ function App() {
     return () => window.removeEventListener("keydown", handleSettingsShortcut);
   }, [isAuthenticated]);
 
-  // F5 刷新当前页面
+  // F5 / Ctrl+R / Cmd+R 刷新当前页面数据
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isAuthenticated && e.key === 'F5') {
-        e.preventDefault();
+      if (!isAuthenticated || e.defaultPrevented || e.isComposing) return;
+      const isRefreshShortcut =
+        e.key === 'F5' ||
+        ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'r');
+      if (!isRefreshShortcut) return;
 
-        if (activeSection === 'storage') {
-          if (selectedBucket) {
-            // 在文件管理页面，触发文件列表刷新
-            setRefreshTrigger(prev => prev + 1);
-          } else {
-            // 在空间列表页面，刷新空间列表
-            void useAppStore.getState().loadBuckets(credentials.ak, credentials.sk);
-          }
-        } else if (activeSection === 'cdn') {
-          // 在 CDN 页面，触发子组件刷新
+      e.preventDefault();
+      if (activeSection === 'storage') {
+        if (selectedBucket) {
+          // 在文件管理页面，触发文件列表刷新
           setRefreshTrigger(prev => prev + 1);
+        } else {
+          // 在空间列表页面，刷新空间列表
+          void useAppStore.getState().refreshBuckets(credentials.ak, credentials.sk);
         }
-        // settings 页面不需要刷新
+      } else if (activeSection === 'cdn') {
+        // 在 CDN 页面，触发子组件刷新
+        setRefreshTrigger(prev => prev + 1);
       }
     };
 
@@ -270,6 +263,7 @@ function App() {
       onContextMenu={(e) => e.preventDefault()}
     >
       <Toaster />
+      <EditContextMenu />
       <WindowTitlebar
         showSidebarToggle={isAuthenticated}
         sidebarSurface={authStatus !== "unauthenticated"}

@@ -75,7 +75,7 @@ export function BookmarkPage({
               size="icon-sm"
               type="button"
               onClick={() => setSearchQuery("")}
-              className="absolute right-0.5 top-1/2 -translate-y-1/2 text-muted-foreground active:not-aria-[haspopup]:-translate-y-1/2"
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 text-muted-foreground"
               aria-label="清除搜索"
             >
               <X className="size-3" />
@@ -105,7 +105,7 @@ export function BookmarkPage({
                         {bm.label}
                       </span>
                       <Tooltip content={path}>
-                        <span className="mt-0.5 block truncate font-mono text-xs text-zinc-400 dark:text-muted-foreground">
+                        <span className="mt-0.5 block truncate font-mono text-xs text-zinc-400 select-text dark:text-muted-foreground">
                           {path}
                         </span>
                       </Tooltip>

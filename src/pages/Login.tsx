@@ -250,7 +250,7 @@ export function Login({ onLogin }: { onLogin: (ak: string, sk: string, descripti
                         {/* Info */}
                         <div className="flex-1 min-w-0">
                           <p className="truncate text-sm font-medium">{item.description || "未命名账号"}</p>
-                          <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">{displayLabel}</p>
+                          <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground select-text">{displayLabel}</p>
                         </div>
 
                         {/* Right side */}

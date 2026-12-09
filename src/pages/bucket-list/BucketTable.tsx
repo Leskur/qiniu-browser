@@ -119,7 +119,7 @@ export function BucketTable({
                 <div className="flex items-center gap-2">
                   <button type="button" disabled={deletingBucket === bucket.tbl}
                     onClick={e => { e.stopPropagation(); onSelectBucket(bucket.tbl); }}
-                    className="cursor-default text-left font-medium text-zinc-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-foreground">
+                    className="select-text cursor-default text-left font-medium text-zinc-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:text-foreground">
                     {bucket.tbl}
                   </button>
                   {bucket.private === 1 ? (

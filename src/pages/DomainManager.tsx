@@ -294,7 +294,7 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
                         <Tooltip content={domain.name}>
                         <button type="button" data-domain-detail-trigger disabled={busy}
                           onClick={e => { e.stopPropagation(); onSelectDomain(domain.name); }}
-                          className="min-w-0 truncate text-left font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                          className="min-w-0 truncate text-left font-medium text-foreground select-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                           {domain.name}
                         </button>
                         </Tooltip>
@@ -346,7 +346,7 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
         <aside aria-label="域名详情" className="flex min-h-0 w-80 shrink-0 flex-col border-l border-border bg-background text-foreground">
           <div className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-4">
             <Globe className="size-4 shrink-0 text-muted-foreground" />
-            <Tooltip content={activeDomain}><h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{activeDomain}</h2></Tooltip>
+            <Tooltip content={activeDomain}><h2 className="min-w-0 flex-1 truncate text-sm font-semibold select-text">{activeDomain}</h2></Tooltip>
             <Button variant="ghost" size="icon-sm" disabled={busy} title="关闭域名详情" aria-label="关闭域名详情" onClick={() => onSelectDomain(null)}><X /></Button>
           </div>
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4 text-sm">
@@ -357,7 +357,7 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
               </div>
             ) : detailError ? (
               <div role="alert" className="space-y-3 text-sm text-destructive">
-                <p>加载详情失败：{detailError}</p>
+                <p className="select-text break-all">加载详情失败：{detailError}</p>
                 <Button variant="outline" onClick={() => setDetailVersion(value => value + 1)}>重试</Button>
               </div>
             ) : detail && (
@@ -437,10 +437,10 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
             )}
           </div>
           <Dialog open={confirmOpen} onOpenChange={open => { if (!busy) { setConfirmOpen(open); if (!open) setConfirmation(""); } }}>
-            <DialogContent showCloseButton={!busy}>
+            <DialogContent showCloseButton={false}>
               <DialogHeader>
                 <DialogTitle>{pending ? actionNames[pending] : ""}域名</DialogTitle>
-                <DialogDescription className="break-all">
+                <DialogDescription className="break-all select-text">
                   {pending === "delete" ? "删除后将移除该域名的 CDN 加速配置。" : pending === "offline" ? "下线后该域名将停止 CDN 加速服务。" : "确认恢复该域名的 CDN 加速服务？"} {detail?.name}
                 </DialogDescription>
               </DialogHeader>

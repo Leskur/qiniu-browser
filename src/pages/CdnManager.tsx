@@ -360,7 +360,7 @@ export function CdnManager({
                     </PopoverContent>
                   </Popover>
                 </div>
-                {filterError && <p role="alert" className="basis-full text-xs text-destructive">{filterError}</p>}
+                {filterError && <p role="alert" className="basis-full text-xs text-destructive select-text break-all">{filterError}</p>}
               </div>
 
               {queryRequestId && (

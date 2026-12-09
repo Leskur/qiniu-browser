@@ -141,7 +141,18 @@
     cursor: text;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground select-none;
+  }
+  input,
+  textarea,
+  [contenteditable="true"],
+  [contenteditable="plaintext-only"],
+  code,
+  pre,
+  dd,
+  .select-text,
+  .select-all {
+    user-select: text;
   }
   html {
     @apply font-sans;
@@ -154,10 +165,10 @@
   color: #fff;
 }
 
-/* Custom scrollbar */
+/* Subtle desktop-style scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -165,18 +176,18 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply rounded-xs;
-  background: rgb(212 212 216);
+  @apply rounded-full;
+  background: rgba(0, 0, 0, 0.18);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgb(161 161 170);
+  background: rgba(0, 0, 0, 0.32);
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #565656;
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #737373;
+  background: rgba(255, 255, 255, 0.34);
 }

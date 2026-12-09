@@ -8,7 +8,6 @@ import { RegionFilterSelect, SearchInput } from "./Toolbar";
 import { Plus, RefreshCw } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { PageToolbar } from "../../components/PageToolbar";
-import { LoadingOverlay } from "../../components/LoadingOverlay";
 import { BucketTable } from "./BucketTable";
 import { CreateBucketDialog } from "./CreateBucketDialog";
 import { DeleteBucketDialog } from "./DeleteBucketDialog";
@@ -203,7 +202,6 @@ export function BucketList({
           onSort={handleSort}
           formatRegion={formatRegion}
         />
-        <LoadingOverlay loading={refreshing} text="正在刷新..." />
       </div>
 
       <CreateBucketDialog
