@@ -66,7 +66,7 @@ export function BookmarkPage({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜索书签..."
+            placeholder="搜索书签"
             aria-label="搜索书签"
             className="pl-8 pr-9"
           />

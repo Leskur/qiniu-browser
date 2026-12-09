@@ -248,7 +248,7 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             aria-label="搜索域名或 CNAME"
-            placeholder="搜索域名或 CNAME..."
+            placeholder="搜索域名或 CNAME"
             value={search}
             onChange={event => setSearch(event.target.value)}
             className="pl-8"

@@ -44,7 +44,7 @@ export function RegionFilterSelect({
 export function SearchInput({
   searchQuery,
   setSearchQuery,
-  placeholder = "搜索空间名称...",
+  placeholder = "搜索空间名称",
 }: {
   searchQuery: string;
   setSearchQuery: (v: string) => void;
