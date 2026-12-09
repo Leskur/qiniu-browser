@@ -1,8 +1,9 @@
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableSortButton } from "@/components/ui/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
+import { useCopyFeedback } from "@/lib/use-copy-feedback";
 import { CdnDomain, fetchCdnDomain, fetchCdnDomains, onlineCdnDomain, offlineCdnDomain, deleteCdnDomain } from "../lib/qiniu";
-import { ArrowDown, ArrowUp, ArrowUpDown, Copy, ExternalLink, FileSearch, Filter, Globe, Loader2, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, ExternalLink, FileSearch, Filter, Globe, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
@@ -194,10 +195,7 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
       : <ArrowUp className="ml-1 inline-block size-3 text-emerald-500" />;
   };
 
-  const copy = async (value: string, label: string) => {
-    try { await navigator.clipboard.writeText(value); toast.success(`已复制${label}`); }
-    catch { toast.error("复制失败，请重试"); }
-  };
+  const { copiedId, copy } = useCopyFeedback();
 
   const executeAction = async () => {
     if (!pending || !detail || busy || (pending === "delete" && confirmation !== detail.name)) return;
@@ -324,11 +322,14 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
                             type="button"
                             variant="ghost"
                             size="icon-xs"
+                            title={copiedId === `cname:${domain.name}` ? "已复制" : "复制 CNAME"}
                             aria-label={`复制 ${domain.name} 的 CNAME`}
-                            className="opacity-0 text-zinc-400 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                            onClick={e => { e.stopPropagation(); copy(domain.cname, " CNAME"); }}
+                            className={copiedId === `cname:${domain.name}`
+                              ? "text-emerald-600 opacity-100 dark:text-emerald-400"
+                              : "opacity-0 text-zinc-400 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"}
+                            onClick={e => { e.stopPropagation(); void copy(`cname:${domain.name}`, domain.cname); }}
                           >
-                            <Copy />
+                            {copiedId === `cname:${domain.name}` ? <Check /> : <Copy />}
                           </Button>
                         )}
                       </div>
@@ -367,7 +368,9 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
                 </div>
                 {detail.operatingStateDesc && <p className="text-sm text-muted-foreground">{detail.operatingStateDesc}</p>}
                 <div className="divide-y divide-border overflow-hidden rounded-xl bg-muted/50">
-                  <Button variant="ghost" className="h-auto w-full justify-start rounded-none border-0 px-3 py-2.5" onClick={() => copy(detail.name, "域名")}><Copy />复制域名</Button>
+                  <Button variant="ghost" className="h-auto w-full justify-start rounded-none border-0 px-3 py-2.5" onClick={() => void copy(`detail-name:${detail.name}`, detail.name)}>
+                    {copiedId === `detail-name:${detail.name}` ? <><Check className="text-emerald-500" />已复制域名</> : <><Copy />复制域名</>}
+                  </Button>
                   <Button variant="ghost" className="h-auto w-full justify-start rounded-none border-0 px-3 py-2.5" disabled={busy} onClick={() => { onSelectDomain(null); onRefreshDomain(detail.name); }}>刷新缓存</Button>
                   {!isWildcard(detail.type) && (
                     <Button variant="ghost" className="h-auto w-full justify-start rounded-none border-0 px-3 py-2.5" nativeButton={false} render={<a href={`${detail.protocol === "https" ? "https" : "http"}://${detail.name}`} target="_blank" rel="noopener noreferrer" />}>
@@ -390,7 +393,17 @@ export function DomainManager({ ak, sk, isActive, selectedDomain, onSelectDomain
                   <h3 className="font-medium">CNAME</h3>
                   <div className="flex items-start gap-2">
                     <code className="min-w-0 flex-1 break-all text-xs">{detail.cname || "尚未分配"}</code>
-                    <Button variant="ghost" size="icon-sm" disabled={!detail.cname} aria-label="复制 CNAME" onClick={() => copy(detail.cname, " CNAME")}><Copy /></Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={!detail.cname}
+                      title={copiedId === `detail-cname:${detail.name}` ? "已复制" : "复制 CNAME"}
+                      aria-label="复制 CNAME"
+                      className={copiedId === `detail-cname:${detail.name}` ? "text-emerald-600 dark:text-emerald-400" : undefined}
+                      onClick={() => void copy(`detail-cname:${detail.name}`, detail.cname)}
+                    >
+                      {copiedId === `detail-cname:${detail.name}` ? <Check /> : <Copy />}
+                    </Button>
                   </div>
                   <p className="text-xs text-muted-foreground">在域名服务商处添加 CNAME 记录，指向上述地址。</p>
                 </section>

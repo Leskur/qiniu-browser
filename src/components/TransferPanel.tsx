@@ -9,6 +9,7 @@ import { useTransferStore, TransferTask } from "../store/transfer";
 import { X, ChevronUp, Upload, Download, Check, AlertCircle, Trash2, Loader2, Square, RotateCw, Copy } from "lucide-react";
 import { formatBytes } from "../lib/utils";
 import { toast } from "@/lib/toast";
+import { useCopyFeedback } from "@/lib/use-copy-feedback";
 
 function formatSpeed(bytesPerSecond: number): string {
   if (bytesPerSecond < 1024) return `${bytesPerSecond.toFixed(0)} B/s`;
@@ -20,15 +21,6 @@ function formatTime(seconds: number): string {
   if (seconds < 60) return `${Math.round(seconds)}秒`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}分${Math.round(seconds % 60)}秒`;
   return `${Math.floor(seconds / 3600)}小时${Math.floor((seconds % 3600) / 60)}分`;
-}
-
-async function copyTaskError(message: string) {
-  try {
-    await navigator.clipboard.writeText(message);
-    toast.success("已复制失败原因");
-  } catch {
-    toast.error("复制失败，请重试");
-  }
 }
 
 const ROW_HEIGHT = 72;
@@ -61,6 +53,7 @@ const TaskItemView = memo(function TaskItemView({
   onRetry?: () => void;
 }) {
   const Icon = task.type === 'upload' ? Upload : Download;
+  const { copiedId, copy } = useCopyFeedback();
   const StatusIcon = task.status === 'completed' ? Check
     : task.status === 'failed' ? AlertCircle
     : (task.status === 'cancelled' || task.status === 'skipped') ? Square
@@ -97,9 +90,16 @@ const TaskItemView = memo(function TaskItemView({
           {failure && (
             <div className="mb-1 flex min-w-0 items-center gap-1 text-red-500">
               <Tooltip content={failure}><p className="min-w-0 truncate text-xs">{failure}</p></Tooltip>
-              <Button type="button" variant="ghost" size="icon-xs" title="复制失败原因"
-                aria-label={`复制 ${task.fileName} 的失败原因`} onClick={() => void copyTaskError(failure)}>
-                <Copy />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                title={copiedId === task.id ? "已复制" : "复制失败原因"}
+                aria-label={`复制 ${task.fileName} 的失败原因`}
+                className={copiedId === task.id ? "text-emerald-600 dark:text-emerald-400" : undefined}
+                onClick={() => void copy(task.id, failure)}
+              >
+                {copiedId === task.id ? <Check /> : <Copy />}
               </Button>
             </div>
           )}

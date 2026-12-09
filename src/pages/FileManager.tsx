@@ -14,6 +14,7 @@ import {
   Search, FolderPlus, ZoomIn, ChevronLeft, Maximize2, Bookmark, Loader2, ChevronDown
 } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { useCopyFeedback } from "@/lib/use-copy-feedback";
 import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "../store";
 import { formatBytes, formatQiniuTime } from "../lib/utils";
@@ -61,7 +62,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
   initialPrefix?: string; onInitialPrefixUsed?: () => void;
 }) {
   const domains = useBucketDomains(ak, sk, bucket);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const { copiedId, copy } = useCopyFeedback();
   
   const mounted = useRef(false);
   useEffect(() => {
@@ -540,12 +541,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
   const handleCopyFileName = async (e: React.MouseEvent, key: string) => {
     e.stopPropagation();
     const fileName = key.slice(key.lastIndexOf('/') + 1);
-    try {
-      await navigator.clipboard.writeText(fileName);
-      toast.success('已复制文件名');
-    } catch {
-      toast.error('复制文件名失败，请重试');
-    }
+    await copy(`name:${key}`, fileName, '复制文件名失败，请重试');
   };
 
   // ─── Copy link ───────────────────────────────────────────────────────────
@@ -559,16 +555,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
     }
     // 私有空间复制签名临时链；公开空间复制裸链
     const url = generateDownloadUrl(ak, sk, domains[0], key, isPrivateBucket, 3600);
-    navigator.clipboard.writeText(url).then(() => {
-      setCopiedKey(key);
-      toast.success(
-        isPrivateBucket ? "已复制临时访问链接" : "已复制到剪贴板",
-        {
-          ...(isPrivateBucket ? { description: "链接约 1 小时内有效" } : {}),
-        },
-      );
-      setTimeout(() => setCopiedKey(null), 2000);
-    }).catch(() => toast.error("复制失败"));
+    void copy(`link:${key}`, url, "复制失败");
   };
 
   // ─── Create folder ───────────────────────────────────────────────────────
@@ -974,7 +961,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                       onClick={() => navigateToFolder(entry.prefix)}
                     >
                       <div className="w-10 shrink-0 pl-4" />
-                      <div className="flex min-w-0 flex-1 items-center gap-3 pl-1">
+                      <div className="flex min-w-0 flex-1 items-center gap-3 pl-1 pr-3">
                         <Folder className="size-4 shrink-0 text-amber-400" />
                         <button type="button" disabled={dirToDelete === entry.prefix && isDeleting}
                           onClick={e => { e.stopPropagation(); navigateToFolder(entry.prefix); }}
@@ -1017,7 +1004,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                       <Checkbox checked={isChecked} onCheckedChange={() => toggleSelect(file.key)}
                         aria-label={`选择 ${file.key}`} />
                     </div>
-                    <div className="flex min-w-0 flex-1 items-center gap-3 pl-1">
+                    <div className="flex min-w-0 flex-1 items-center gap-3 pl-1 pr-3">
                       {getFileIcon(file.mimeType)}
                       {isRenaming ? (
                         <Input autoFocus value={renameValue}
@@ -1028,7 +1015,7 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                           className="file-name-input min-w-0 w-full flex-1 rounded-xs border border-input/60 bg-white px-2 py-0.5 text-sm text-zinc-800 outline-none dark:bg-muted dark:text-foreground"
                         />
                       ) : (
-                        <>
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
                           <Tooltip content={file.key}>
                             <button type="button" data-file-detail-trigger disabled={someSelected || (fileToDelete === file.key && isDeleting)}
                               onClick={e => { e.stopPropagation(); setSelectedFileKey(file.key); }}
@@ -1036,24 +1023,32 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                               <HighlightText text={entry.name} query={committedSearch} />
                             </button>
                           </Tooltip>
-                          <Button variant="ghost"
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
                             type="button"
                             onClick={(e) => { void handleCopyFileName(e, file.key); }}
                             onDoubleClick={(e) => e.stopPropagation()}
-                            title="复制文件名"
+                            title={copiedId === `name:${file.key}` ? "已复制" : "复制文件名"}
                             aria-label={`复制文件名：${file.key.slice(file.key.lastIndexOf("/") + 1)}`}
-                            className="h-auto p-0 shrink-0 rounded-xs p-1 text-zinc-400 opacity-0 transition-opacity hover:bg-zinc-100 hover:text-zinc-600 group-hover:opacity-100 group-focus-within:opacity-100 dark:hover:bg-accent dark:hover:text-zinc-200"
+                            className={`shrink-0 transition-opacity ${
+                              copiedId === `name:${file.key}`
+                                ? "text-emerald-600 opacity-100 dark:text-emerald-400"
+                                : "text-zinc-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                            }`}
                           >
-                            <Copy className="size-3.5" />
+                            {copiedId === `name:${file.key}` ? <Check /> : <Copy />}
                           </Button>
-                        </>
+                        </div>
                       )}
                     </div>
                     <div className="w-28 shrink-0 font-mono text-xs tabular-nums text-zinc-500 dark:text-muted-foreground">{formatBytes(file.fsize)}</div>
                     <div className="hidden w-52 shrink-0 truncate text-xs text-zinc-500 @3xl/file-list:block dark:text-muted-foreground">{file.mimeType || "—"}</div>
                     <div className="hidden w-44 shrink-0 font-mono text-xs tabular-nums text-zinc-500 @4xl/file-list:block dark:text-muted-foreground">{formatQiniuTime(file.putTime)}</div>
                     <div className="w-36 shrink-0 pr-5">
-                      <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                      <div className={`flex items-center justify-end gap-0.5 transition-opacity ${
+                        copiedId === `link:${file.key}` ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                      }`}>
                         <Button type="button" variant="ghost" size="icon-xs" title="重命名" aria-label="重命名" className="text-zinc-400" onClick={(e) => startRename(e, file)}>
                           <Pencil />
                         </Button>
@@ -1064,12 +1059,12 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                           type="button"
                           variant="ghost"
                           size="icon-xs"
-                          title={copiedKey === file.key ? "已复制" : "复制链接"}
+                          title={copiedId === `link:${file.key}` ? "已复制" : isPrivateBucket ? "复制临时链接（1 小时有效）" : "复制链接"}
                           aria-label="复制链接"
-                          className={copiedKey === file.key ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400"}
+                          className={copiedId === `link:${file.key}` ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400"}
                           onClick={(e) => handleCopyLink(e, file.key)}
                         >
-                          {copiedKey === file.key ? <Check /> : <Link2 />}
+                          {copiedId === `link:${file.key}` ? <Check /> : <Link2 />}
                         </Button>
                         <Button type="button" variant="ghost" size="icon-xs" title="删除文件" aria-label="删除文件" className="text-zinc-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/40 dark:hover:text-red-400" onClick={(e) => { e.stopPropagation(); setFileToDelete(file.key); }}>
                           <Trash2 />
@@ -1208,15 +1203,21 @@ export function FileManager({ ak, sk, bucket, isActive, onBack, refreshTrigger, 
                   onClick={(e) => { void handleCopyFileName(e, selectedFile.key); }}
                   className="h-auto w-full justify-start rounded-none border-0 px-3 py-2.5 text-foreground"
                 >
-                  <Copy className="w-4 h-4" />复制文件名
+                  {copiedId === `name:${selectedFile.key}`
+                    ? <><Check className="w-4 h-4 text-emerald-500" />已复制文件名</>
+                    : <><Copy className="w-4 h-4" />复制文件名</>}
                 </Button>
                 <Button variant="ghost"
                   onClick={(e) => { handleCopyLink(e, selectedFile.key); }}
                   className="h-auto w-full justify-start rounded-none border-0 px-3 py-2.5 text-foreground"
                 >
-                  {copiedKey === selectedFile.key
-                    ? <><Check className="w-4 h-4 text-emerald-500" />已复制链接</>
-                    : <><Link2 className="w-4 h-4" />复制访问链接</>}
+                  {copiedId === `link:${selectedFile.key}`
+                    ? <Check className="w-4 h-4 text-emerald-500" />
+                    : <Link2 className="w-4 h-4" />}
+                  <span className="flex-1 text-left">
+                    {copiedId === `link:${selectedFile.key}` ? "已复制链接" : isPrivateBucket ? "复制临时链接" : "复制访问链接"}
+                  </span>
+                  {isPrivateBucket && <span className="text-xs font-normal text-muted-foreground">1 小时有效</span>}
                 </Button>
                 <Button variant="ghost"
                   onClick={() => handleDownload(selectedFile.key)}
