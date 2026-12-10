@@ -18,7 +18,8 @@ jobs:
           - platform: 'macos-15'
             args: '--target aarch64-apple-darwin'
             assetLabel: 'macOS_Apple-Silicon'
-          - platform: 'macos-15-intel'
+          # Cross-compile Intel Mac on Apple Silicon — faster than macos-15-intel runners.
+          - platform: 'macos-15'
             args: '--target x86_64-apple-darwin'
             assetLabel: 'macOS_Intel'
           - platform: 'windows-2025'
