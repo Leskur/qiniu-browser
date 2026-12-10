@@ -163,7 +163,9 @@ export const useAppStore = create<AppState>()(
         
         // Check if expired (1 hour)
         const DOMAIN_CACHE_TTL = 60 * 60 * 1000;
-        if (Date.now() - cached.timestamp > DOMAIN_CACHE_TTL) {
+        // 旧缓存可能是无 scheme 的裸域名，视为失效以便重新拉取 https 信息
+        const staleFormat = cached.domains.some((d) => !/^https?:\/\//i.test(d));
+        if (staleFormat || Date.now() - cached.timestamp > DOMAIN_CACHE_TTL) {
           // Expired, remove from cache
           set((state) => {
             const newMap = new Map(state.bucketDomains);

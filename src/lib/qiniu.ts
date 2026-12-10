@@ -230,7 +230,8 @@ export async function fetchFiles(
 }
 
 /**
- * 获取指定存储空间绑定的域名列表
+ * 获取指定存储空间绑定的域名列表。
+ * 返回值带 scheme（https:// 或 http://）：以 CDN 域名 protocol 为准，https 优先排前。
  */
 export async function fetchBucketDomains(ak: string, sk: string, bucket: string): Promise<string[]> {
   const host = "api.qiniu.com";
@@ -252,8 +253,24 @@ export async function fetchBucketDomains(ak: string, sk: string, bucket: string)
     return [];
   }
 
-  const data = await response.json();
-  return data as string[];
+  const hosts = (await response.json()) as string[];
+  const decorated = await Promise.all(hosts.map(async (name) => {
+    const scheme = await resolveDomainScheme(ak, sk, name);
+    return `${scheme}://${name}`;
+  }));
+  // 支持 HTTPS 的域名排前面，复制/下载默认会用 domains[0]
+  decorated.sort((a, b) => Number(b.startsWith("https://")) - Number(a.startsWith("https://")));
+  return decorated;
+}
+
+/** 按 CDN 域名 protocol 判断外链用 http 还是 https；查不到时回退 http */
+async function resolveDomainScheme(ak: string, sk: string, domain: string): Promise<"http" | "https"> {
+  try {
+    const detail = await fetchCdnDomain(ak, sk, domain);
+    return detail.protocol === "https" ? "https" : "http";
+  } catch {
+    return "http";
+  }
 }
 
 

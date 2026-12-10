@@ -237,26 +237,41 @@ function App() {
     }
   };
 
-  // 下载已就绪时，用户直接关窗口也执行安装（Windows 不自动再启动）
+  // 下载已就绪时，关窗口会尝试安装（Windows 不自动再启动）；无论安装成败都退出，避免关不掉
   useEffect(() => {
     if (!isTauri()) return;
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     void getCurrentWindow().onCloseRequested(async (event) => {
-      if (!updateReadyRef.current || !availableUpdateRef.current || updateInstallInFlight.current) return;
+      if (!updateReadyRef.current || !availableUpdateRef.current) return;
       event.preventDefault();
-      const installed = await applyDownloadedUpdate(false);
-      if (cancelled) return;
-      if (!installed) {
-        toast.error('安装更新失败，请重试或手动重启后再更新');
-        return;
+      // 已在「立即更新」安装中：等安装流程自己退出，不要再次卡死
+      if (!updateInstallInFlight.current) {
+        const installed = await applyDownloadedUpdate(false);
+        if (!installed && !cancelled) {
+          toast.error('安装更新失败，即将退出应用');
+        }
       }
+      if (cancelled) return;
       try {
         await exit(0);
       } catch (error) {
         console.error('退出应用失败:', error);
-        updateInstallInFlight.current = false;
-        setRelaunchingUpdate(false);
+        try {
+          await getCurrentWindow().destroy();
+        } catch (destroyError) {
+          console.error('销毁窗口失败:', destroyError);
+          // 清掉更新就绪态，再 close 一次走正常关闭，避免一直 preventDefault
+          rememberAvailableUpdate(null);
+          markUpdateReady(null);
+          updateInstallInFlight.current = false;
+          setRelaunchingUpdate(false);
+          try {
+            await getCurrentWindow().close();
+          } catch (closeError) {
+            console.error('关闭窗口失败:', closeError);
+          }
+        }
       }
     }).then(fn => {
       if (cancelled) fn();
