@@ -7,7 +7,7 @@
 
 ## 📸 预览
 
-![存储空间列表](docs/screenshots/bucket-list.png)
+![文件管理](docs/screenshots/bucket-list.png)
 
 ## ✨ 特性
 
