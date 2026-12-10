@@ -2,10 +2,11 @@ import { useState, useEffect, useRef } from "react";
 import { toast } from "@/lib/toast";
 import { Toaster } from "./components/ui/toast";
 import { EditContextMenu } from "./components/EditContextMenu";
-import { check, type Update } from '@tauri-apps/plugin-updater';
-import { relaunch } from '@tauri-apps/plugin-process';
+import { check, type Update, type DownloadEvent } from '@tauri-apps/plugin-updater';
+import { exit, relaunch } from '@tauri-apps/plugin-process';
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { Label } from "./components/ui/label";
@@ -24,7 +25,7 @@ import { LAST_LOGIN_AK_KEY, useAppStore } from "./store";
 import { useTransferStore } from "./store/transfer";
 import {
   Database, Zap, LogOut, Settings, Bookmark,
-  X, Folder, Globe, Loader2, Download,
+  X, Folder, Globe, Loader2, CircleFadingArrowUp,
   PanelLeft, Pencil,
 } from "lucide-react";
 import "./App.css";
@@ -63,7 +64,15 @@ function App() {
   const [initialPrefix, setInitialPrefix] = useState<string>("");
   const [appVersion, setAppVersion] = useState<string>('...');
   const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
-  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateReadyVersion, setUpdateReadyVersion] = useState<string | null>(null);
+  const [showUpdateDialog, setShowUpdateDialog] = useState(false);
+  const [relaunchingUpdate, setRelaunchingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const updateDownloadTotal = useRef(0);
+  const updateDownloadReceived = useRef(0);
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false);
+  const availableUpdateRef = useRef<Update | null>(null);
+  const updateReadyRef = useRef(false);
   const updateInstallInFlight = useRef(false);
   const updateCheckInFlight = useRef(false);
 
@@ -142,23 +151,135 @@ function App() {
     }
   };
 
-  // Check silently at startup; keep the returned update for a direct install.
+  // 启动时静默检查并后台下载（不安装）；就绪后红点提示。
+  // 用户点「立即更新」或直接关闭应用时再 install。Windows 关闭时 restartAfterInstall:false，避免装完又拉起。
+  const trackDownloadProgress = (event: DownloadEvent) => {
+    if (event.event === 'Started') {
+      updateDownloadTotal.current = event.data.contentLength ?? 0;
+      updateDownloadReceived.current = 0;
+      setUpdateProgress(updateDownloadTotal.current > 0 ? 0 : null);
+    } else if (event.event === 'Progress') {
+      updateDownloadReceived.current += event.data.chunkLength;
+      if (updateDownloadTotal.current > 0) {
+        setUpdateProgress(Math.min(99, Math.round((updateDownloadReceived.current / updateDownloadTotal.current) * 100)));
+      }
+    } else if (event.event === 'Finished') {
+      setUpdateProgress(100);
+    }
+  };
+
+  const rememberAvailableUpdate = (update: Update | null) => {
+    availableUpdateRef.current = update;
+    setAvailableUpdate(update);
+  };
+
+  const markUpdateReady = (version: string | null) => {
+    updateReadyRef.current = version != null;
+    setUpdateReadyVersion(version);
+  };
+
   useEffect(() => {
     if (updateCheckInFlight.current) return;
     updateCheckInFlight.current = true;
-    check().then(setAvailableUpdate).catch(error => console.error('检查更新失败:', error));
+    check()
+      .then(async update => {
+        if (!update) return;
+        rememberAvailableUpdate(update);
+        setDownloadingUpdate(true);
+        try {
+          await update.download(trackDownloadProgress);
+          markUpdateReady(update.version);
+        } catch (error) {
+          // 后台下载失败时保留手动更新入口（点击后走带 toast 的手动流程）
+          console.error('后台自动下载更新失败:', error);
+          markUpdateReady(null);
+        } finally {
+          setDownloadingUpdate(false);
+          setUpdateProgress(null);
+        }
+      })
+      .catch(error => console.error('检查更新失败:', error));
+  }, []);
+
+  const applyDownloadedUpdate = async (restartAfterInstall: boolean) => {
+    const update = availableUpdateRef.current;
+    if (!update || !updateReadyRef.current || updateInstallInFlight.current) return false;
+    updateInstallInFlight.current = true;
+    setRelaunchingUpdate(true);
+    try {
+      await update.install({ restartAfterInstall });
+      // Windows：install 成功后进程会退出；macOS/Linux 需自行 relaunch 或关闭窗口
+      rememberAvailableUpdate(null);
+      markUpdateReady(null);
+      return true;
+    } catch (error) {
+      console.error('安装更新失败:', error);
+      updateInstallInFlight.current = false;
+      setRelaunchingUpdate(false);
+      return false;
+    }
+  };
+
+  const relaunchForUpdate = async () => {
+    if (relaunchingUpdate) return;
+    const installed = await applyDownloadedUpdate(true);
+    if (!installed) {
+      toast.error('安装更新失败，请重试');
+      return;
+    }
+    try {
+      await relaunch();
+    } catch {
+      toast.info('更新已安装，请手动重启应用');
+      setShowUpdateDialog(false);
+      setRelaunchingUpdate(false);
+      updateInstallInFlight.current = false;
+    }
+  };
+
+  // 下载已就绪时，用户直接关窗口也执行安装（Windows 不自动再启动）
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow().onCloseRequested(async (event) => {
+      if (!updateReadyRef.current || !availableUpdateRef.current || updateInstallInFlight.current) return;
+      event.preventDefault();
+      const installed = await applyDownloadedUpdate(false);
+      if (cancelled) return;
+      if (!installed) {
+        toast.error('安装更新失败，请重试或手动重启后再更新');
+        return;
+      }
+      try {
+        await exit(0);
+      } catch (error) {
+        console.error('退出应用失败:', error);
+        updateInstallInFlight.current = false;
+        setRelaunchingUpdate(false);
+      }
+    }).then(fn => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    }).catch(error => console.error('注册关闭钩子失败:', error));
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, []);
 
   const installUpdate = async () => {
-    if (!availableUpdate || updateInstallInFlight.current) return;
+    if (!availableUpdate || updateReadyVersion || updateInstallInFlight.current) return;
     updateInstallInFlight.current = true;
-    setInstallingUpdate(true);
+    setDownloadingUpdate(true);
     const notice = toast.loading('正在下载更新...');
     try {
       await availableUpdate.downloadAndInstall(event => {
+        trackDownloadProgress(event);
         if (event.event === 'Finished') toast.loading('正在安装更新...', { id: notice });
-      });
-      setAvailableUpdate(null);
+      }, { restartAfterInstall: true });
+      rememberAvailableUpdate(null);
+      markUpdateReady(null);
       try {
         await relaunch();
       } catch {
@@ -166,10 +287,11 @@ function App() {
       }
     } catch (error) {
       toast.error('更新失败，请重试', { description: error instanceof Error ? error.message : String(error) });
+      updateInstallInFlight.current = false;
     } finally {
       toast.dismiss(notice);
-      updateInstallInFlight.current = false;
-      setInstallingUpdate(false);
+      setDownloadingUpdate(false);
+      setUpdateProgress(null);
     }
   };
 
@@ -374,18 +496,19 @@ function App() {
                   </PopoverContent>
                 </Popover>
 
-                {(availableUpdate || installingUpdate) && <div className={`${sidebarCollapsed ? "hidden" : "flex"} shrink-0 items-center`}>
+                {(updateReadyVersion || availableUpdate) && <div className={`${sidebarCollapsed ? "hidden" : "flex"} shrink-0 items-center`}>
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="relative shrink-0 text-muted-foreground"
-                    disabled={installingUpdate}
-                    onClick={installUpdate}
-                    title={installingUpdate ? '正在下载安装更新' : `更新至 v${availableUpdate?.version}`}
-                    aria-label={installingUpdate ? '正在更新' : `更新至 ${availableUpdate?.version}`}
+                    className={`${downloadingUpdate ? 'group relative w-auto gap-1 px-2' : 'relative'} shrink-0 text-muted-foreground`}
+                    disabled={downloadingUpdate || relaunchingUpdate}
+                    onClick={() => updateReadyVersion ? setShowUpdateDialog(true) : installUpdate()}
+                    title={downloadingUpdate ? '正在后台下载更新' : updateReadyVersion ? `新版本 v${updateReadyVersion} 已就绪，点击查看` : `更新至 v${availableUpdate?.version}`}
+                    aria-label={downloadingUpdate ? '正在下载更新' : updateReadyVersion ? `新版本 ${updateReadyVersion} 已就绪` : `更新至 ${availableUpdate?.version}`}
                   >
-                    {installingUpdate ? <Loader2 className="animate-spin" /> : <Download />}
-                    {!installingUpdate && <span aria-hidden="true" className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary ring-2 ring-background" />}
+                    <CircleFadingArrowUp className="size-4 text-primary" />
+                    {downloadingUpdate && updateProgress != null && <span className="max-w-0 overflow-hidden whitespace-nowrap text-xs font-medium tabular-nums text-primary opacity-0 transition-all duration-200 group-hover:max-w-9 group-hover:opacity-100">{updateProgress}%</span>}
+                    <span aria-hidden="true" className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary ring-2 ring-background" />
                   </Button>
                 </div>}
               </div>
@@ -511,6 +634,21 @@ function App() {
           </DialogContent>
         </Dialog>
       )}
+
+      <Dialog open={showUpdateDialog} onOpenChange={(open) => { if (!relaunchingUpdate) setShowUpdateDialog(open); }}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>新版本 v{updateReadyVersion} 已就绪</DialogTitle>
+            <DialogDescription>需要重启以应用更新，你也可以稍后进行。</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={relaunchingUpdate} onClick={() => setShowUpdateDialog(false)}>稍后</Button>
+            <Button type="button" disabled={relaunchingUpdate} onClick={relaunchForUpdate}>
+              {relaunchingUpdate ? <><Loader2 className="animate-spin" />更新中...</> : "立即更新"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Transfer Panel - Global */}
       {isAuthenticated && <TransferPanel />}
